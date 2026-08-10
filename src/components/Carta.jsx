@@ -197,14 +197,14 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
   // ---- editor de ajustes por foto ----
   const adjAtual = editor != null ? (slots[editor]?.adj || ADJ_PADRAO) : null
 
-  // preview do editor: mesma proporção da célula na colagem, cabe em 320×200
+  // preview do editor: mesma proporção da célula na colagem, lado maior em 720px
+  // (o CSS encaixa o canvas no espaço disponível)
   let edW = 0, edH = 0
   if (editor != null && colagem.layoutObj?.c[editor]) {
     const c = colagem.layoutObj.c[editor]
     const ar = (c[2] * prevW) / (c[3] * prevH)
-    edW = 320
-    edH = Math.round(320 / ar)
-    if (edH > 200) { edH = 200; edW = Math.round(200 * ar) }
+    if (ar >= 1) { edW = 720; edH = Math.round(720 / ar) }
+    else { edH = 720; edW = Math.round(720 * ar) }
   }
 
   // re-desenha o preview do editor ao vivo conforme os sliders mudam
@@ -287,24 +287,28 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
       {editor != null && slots[editor] && createPortal(
         <div className="editor-bk" onPointerDown={(e) => { if (e.target === e.currentTarget) fecharEditor() }}>
           <div className="editor" role="dialog" aria-modal="true" aria-label="Ajustes da foto">
-            <div className="editor-cab">
-              <b>Ajustes da foto</b>
-              <button className="btn btn-s btn-mini" onClick={zerarAdj} title="Zerar ajustes">⟲ Zerar</button>
-              <button className="btn btn-p btn-mini" onClick={fecharEditor}>✓ OK</button>
+            <div className="editor-foto">
+              <canvas ref={edPrevRef} className="editor-prev" width={edW} height={edH} />
             </div>
-            <canvas ref={edPrevRef} className="editor-prev" width={edW} height={edH} />
-            <div className="editor-linhas">
-              {AJUSTES.map(([k, rotulo, min, max]) => (
-                <label className="editor-linha" key={k}>
-                  <span className="editor-rotulo">{rotulo}</span>
-                  <input
-                    type="range" min={min} max={max} step="1"
-                    value={adjAtual[k]}
-                    onChange={(e) => setAdj(k, +e.target.value)}
-                  />
-                  <span className="editor-val">{adjAtual[k] > 0 ? `+${adjAtual[k]}` : adjAtual[k]}</span>
-                </label>
-              ))}
+            <div className="editor-lado">
+              <div className="editor-cab">
+                <b>Ajustes da foto</b>
+                <button className="btn btn-s btn-mini" onClick={zerarAdj} title="Zerar ajustes">⟲ Zerar</button>
+                <button className="btn btn-p btn-mini" onClick={fecharEditor}>✓ OK</button>
+              </div>
+              <div className="editor-linhas">
+                {AJUSTES.map(([k, rotulo, min, max]) => (
+                  <label className="editor-linha" key={k}>
+                    <span className="editor-rotulo">{rotulo}</span>
+                    <input
+                      type="range" min={min} max={max} step="1"
+                      value={adjAtual[k]}
+                      onChange={(e) => setAdj(k, +e.target.value)}
+                    />
+                    <span className="editor-val">{adjAtual[k] > 0 ? `+${adjAtual[k]}` : adjAtual[k]}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
         </div>,
