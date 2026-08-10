@@ -102,6 +102,16 @@ function fazerGrao() {
   return g
 }
 
+// Preview de um único slot (foto + enquadramento + ajustes) num canvas w×h.
+export function renderFotoAjustada(slot, w, h, melhoria = false) {
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  desenharCelula(ctx, slot, 0, 0, w, h, melhoria, false)
+  return cv
+}
+
 // Cria os slots de um grupo para um layout (verticais primeiro, transformes padrão).
 export function montarSlots(grupo, layoutObj) {
   const fs = [...grupo].sort((a, b) => (b.vert ? 1 : 0) - (a.vert ? 1 : 0))

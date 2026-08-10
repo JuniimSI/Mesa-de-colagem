@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { renderColagem, fonteRecorte, ADJ_PADRAO } from '../lib/render.js'
+import { renderColagem, renderFotoAjustada, fonteRecorte, ADJ_PADRAO } from '../lib/render.js'
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const PADRAO = { zoom: 1, ox: 0.5, oy: 0.3 }
@@ -20,6 +20,7 @@ const AJUSTES = [
 export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onBaixar }) {
   const ref = useRef(null)
   const ghostRef = useRef(null)
+  const edPrevRef = useRef(null)                // canvas de preview dentro do editor
   const [sel, setSel] = useState(null)          // slot selecionado (zoom)
   const [editor, setEditor] = useState(null)    // slot com o painel de ajustes aberto
   const [ghost, setGhost] = useState(null)      // foto suspensa seguindo o cursor {foto,si,x,y}
@@ -195,6 +196,28 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
 
   // ---- editor de ajustes por foto ----
   const adjAtual = editor != null ? (slots[editor]?.adj || ADJ_PADRAO) : null
+
+  // preview do editor: mesma proporção da célula na colagem, cabe em 320×200
+  let edW = 0, edH = 0
+  if (editor != null && colagem.layoutObj?.c[editor]) {
+    const c = colagem.layoutObj.c[editor]
+    const ar = (c[2] * prevW) / (c[3] * prevH)
+    edW = 320
+    edH = Math.round(320 / ar)
+    if (edH > 200) { edH = 200; edW = Math.round(200 * ar) }
+  }
+
+  // re-desenha o preview do editor ao vivo conforme os sliders mudam
+  useEffect(() => {
+    if (editor == null || !edPrevRef.current) return
+    const s = slots[editor]
+    if (!s) return
+    const cv = edPrevRef.current
+    const out = renderFotoAjustada(s, cv.width, cv.height, previewOpts.melhoria)
+    const ctx = cv.getContext('2d')
+    ctx.clearRect(0, 0, cv.width, cv.height)
+    ctx.drawImage(out, 0, 0)
+  }, [editor, slots, previewOpts, edW, edH])
   function setAdj(k, v) {
     aplica(slotsRef.current.map((p, i) => (i === editor && p ? { ...p, adj: { ...(p.adj || ADJ_PADRAO), [k]: v } } : p)))
   }
@@ -269,6 +292,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
               <button className="btn btn-s btn-mini" onClick={zerarAdj} title="Zerar ajustes">⟲ Zerar</button>
               <button className="btn btn-p btn-mini" onClick={fecharEditor}>✓ OK</button>
             </div>
+            <canvas ref={edPrevRef} className="editor-prev" width={edW} height={edH} />
             <div className="editor-linhas">
               {AJUSTES.map(([k, rotulo, min, max]) => (
                 <label className="editor-linha" key={k}>
