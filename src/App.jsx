@@ -160,8 +160,9 @@ export default function App() {
       const next = p.map((x) => ({ ...x, slots: [...x.slots] }))
       const a = next[ci]?.slots[si], b = next[cj]?.slots[sj]
       if (!a || !b) return p
-      next[ci].slots[si] = { foto: b.foto, zoom: 1, ox: 0.5, oy: 0.3 }
-      next[cj].slots[sj] = { foto: a.foto, zoom: 1, ox: 0.5, oy: 0.3 }
+      // enquadramento reseta, mas os ajustes de cor viajam junto com a foto
+      next[ci].slots[si] = { foto: b.foto, zoom: 1, ox: 0.5, oy: 0.3, adj: b.adj }
+      next[cj].slots[sj] = { foto: a.foto, zoom: 1, ox: 0.5, oy: 0.3, adj: a.adj }
       next[ci].cv = renderColagem(next[ci].slots, next[ci].layoutObj, o)
       if (cj !== ci) next[cj].cv = renderColagem(next[cj].slots, next[cj].layoutObj, o)
       return next

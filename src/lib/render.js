@@ -15,35 +15,75 @@ export function fonteRecorte(foto, alvo, zoom = 1, ox = 0.5, oy = 0.3) {
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
-// desenha uma célula a partir do slot { foto, zoom, ox, oy }
+// Ajustes por foto (todos em -100..100; textura 0..100). Ausente = sem ajuste.
+export const ADJ_PADRAO = { exp: 0, bri: 0, con: 0, real: 0, som: 0, sat: 0, vib: 0, tex: 0 }
+
+// desenha uma célula a partir do slot { foto, zoom, ox, oy, adj }
 function desenharCelula(ctx, slot, cx, cy, cw, ch, melhoria, rapido) {
   const foto = slot.foto
+  const adj = slot.adj || ADJ_PADRAO
   const { sx, sy, sw, sh } = fonteRecorte(foto, cw / ch, slot.zoom, slot.ox, slot.oy)
+  const f = []
   if (melhoria) {
-    ctx.filter = foto.lum < 95
+    f.push(foto.lum < 95
       ? 'brightness(1.2) contrast(1.05) saturate(1.05)'
-      : 'brightness(1.1) contrast(1.03) saturate(1.04)'
+      : 'brightness(1.1) contrast(1.03) saturate(1.04)')
   }
+  if (adj.exp) f.push(`brightness(${Math.pow(2, adj.exp / 100).toFixed(3)})`)
+  if (adj.bri) f.push(`brightness(${(1 + adj.bri / 200).toFixed(3)})`)
+  if (adj.con) f.push(`contrast(${(1 + adj.con / 100).toFixed(3)})`)
+  if (adj.sat) f.push(`saturate(${(1 + adj.sat / 100).toFixed(3)})`)
+  ctx.filter = f.length ? f.join(' ') : 'none'
   ctx.drawImage(foto.bmp, sx, sy, sw, sh, cx, cy, cw, ch)
   ctx.filter = 'none'
-  if (melhoria && !rapido) vibrancia(ctx, cx, cy, cw, ch)
+  if (!rapido) {
+    const vibBase = melhoria ? 0.4 : 0
+    ajustesPixel(ctx, cx, cy, cw, ch, adj, vibBase)
+    if (adj.tex) texturaCelula(ctx, cx, cy, cw, ch, adj.tex)
+  }
 }
 
-// vibrância no canvas: satura cores fracas, preserva fortes e protege pele
-function vibrancia(ctx, cx, cy, cw, ch) {
+// passe por pixel: vibrância (melhoria + ajuste), realces e sombras.
+// vibrância satura cores fracas, preserva fortes e protege pele.
+function ajustesPixel(ctx, cx, cy, cw, ch, adj, vibBase) {
+  const vib = vibBase + adj.vib / 100
+  const real = adj.real / 100, som = adj.som / 100
+  if (!vib && !real && !som) return
   cx = Math.round(cx); cy = Math.round(cy); cw = Math.round(cw); ch = Math.round(ch)
   const im = ctx.getImageData(cx, cy, cw, ch), d = im.data
   for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2]
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = (mx - mn) / (mx + 1e-6)
-    const skin = r > 95 && r > g && g > b && r - b < 120
-    const boost = (1 - sat) * 0.4 * (skin ? 0.3 : 1)
+    let r = d[i], g = d[i + 1], b = d[i + 2]
     const mean = (r + g + b) / 3
-    d[i] = Math.max(0, Math.min(255, mean + (r - mean) * (1 + boost)))
-    d[i + 1] = Math.max(0, Math.min(255, mean + (g - mean) * (1 + boost)))
-    d[i + 2] = Math.max(0, Math.min(255, mean + (b - mean) * (1 + boost)))
+    if (som) { const w = som * Math.pow(1 - mean / 255, 2) * 70; r += w; g += w; b += w }
+    if (real) { const w = real * Math.pow(mean / 255, 2) * 70; r += w; g += w; b += w }
+    if (vib) {
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = (mx - mn) / (mx + 1e-6)
+      const skin = r > 95 && r > g && g > b && r - b < 120
+      const boost = (1 - sat) * vib * (skin ? 0.3 : 1)
+      const m2 = (r + g + b) / 3
+      r = m2 + (r - m2) * (1 + boost)
+      g = m2 + (g - m2) * (1 + boost)
+      b = m2 + (b - m2) * (1 + boost)
+    }
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : r
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b
   }
   ctx.putImageData(im, cx, cy)
+}
+
+// grão extra restrito à célula (ajuste "textura")
+function texturaCelula(ctx, cx, cy, cw, ch, tex) {
+  if (!grao) grao = fazerGrao()
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(cx, cy, cw, ch)
+  ctx.clip()
+  ctx.globalAlpha = (tex / 100) * 0.28
+  ctx.globalCompositeOperation = 'overlay'
+  for (let y = Math.floor(cy / 256) * 256; y < cy + ch; y += 256)
+    for (let x = Math.floor(cx / 256) * 256; x < cx + cw; x += 256) ctx.drawImage(grao, x, y)
+  ctx.restore()
 }
 
 // textura: grão fino tileado (gerado uma vez e reaproveitado)
@@ -73,7 +113,7 @@ export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, as
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
-  const ctx = cv.getContext('2d')
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
   layoutObj.c.forEach((c, i) => {
     const s = slots[i]
     if (s && s.foto) desenharCelula(ctx, s, c[0] * W, c[1] * H, c[2] * W, c[3] * H, melhoria, rapido)

@@ -1,14 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { renderColagem, fonteRecorte } from '../lib/render.js'
+import { renderColagem, fonteRecorte, ADJ_PADRAO } from '../lib/render.js'
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const PADRAO = { zoom: 1, ox: 0.5, oy: 0.3 }
+
+// ajustes por foto do editor (chave em slot.adj, rótulo, min, max)
+const AJUSTES = [
+  ['exp', 'Exposição', -100, 100],
+  ['bri', 'Brilho', -100, 100],
+  ['con', 'Contraste', -100, 100],
+  ['real', 'Realces', -100, 100],
+  ['som', 'Sombras', -100, 100],
+  ['sat', 'Saturação', -100, 100],
+  ['vib', 'Vibração', -100, 100],
+  ['tex', 'Textura', 0, 100],
+]
 
 export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onBaixar }) {
   const ref = useRef(null)
   const ghostRef = useRef(null)
   const [sel, setSel] = useState(null)          // slot selecionado (zoom)
+  const [editor, setEditor] = useState(null)    // slot com o painel de ajustes aberto
   const [ghost, setGhost] = useState(null)      // foto suspensa seguindo o cursor {foto,si,x,y}
   const [arrastando, setArrastando] = useState(false)
   const [slots, setSlots] = useState(colagem.slots)
@@ -105,6 +118,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
     const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0
     if (!dr.moved && Math.hypot(dx, dy) < 6) return
     dr.moved = true
+    if (dr.lp) { clearTimeout(dr.lp); dr.lp = 0 }
     const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-si]')
     const naOrigem = hit && +hit.dataset.ci === index && +hit.dataset.si === dr.si
 
@@ -130,6 +144,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
     if (rafScroll.current) { cancelAnimationFrame(rafScroll.current); rafScroll.current = 0 }
     const dr = dragRef.current
     dragRef.current = null
+    if (dr?.lp) clearTimeout(dr.lp)
     setArrastando(false)
     setGhost(null)
     reportDrop(null)
@@ -148,7 +163,20 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
     const s = slotsRef.current[si]
     if (!s) return
     e.preventDefault()
-    dragRef.current = { si, foto: s.foto, x0: e.clientX, y0: e.clientY, ox0: s.ox, oy0: s.oy, moved: false, mode: 'tap' }
+    const dr = { si, foto: s.foto, x0: e.clientX, y0: e.clientY, ox0: s.ox, oy0: s.oy, moved: false, mode: 'tap', lp: 0 }
+    // mobile: segurar a foto (sem mover) abre o editor de ajustes
+    if (e.pointerType === 'touch') {
+      dr.lp = setTimeout(() => {
+        if (dragRef.current !== dr || dr.moved) return
+        dragRef.current = null
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        if (rafScroll.current) { cancelAnimationFrame(rafScroll.current); rafScroll.current = 0 }
+        if (navigator.vibrate) navigator.vibrate(10)
+        setEditor(si)
+      }, 550)
+    }
+    dragRef.current = dr
     ptr.current = { x: e.clientX, y: e.clientY }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -163,6 +191,19 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
   function resetSel() {
     aplica(slotsRef.current.map((p, k) => (k === sel && p ? { ...p, ...PADRAO } : p)))
     onEdit(index, slotsRef.current)
+  }
+
+  // ---- editor de ajustes por foto ----
+  const adjAtual = editor != null ? (slots[editor]?.adj || ADJ_PADRAO) : null
+  function setAdj(k, v) {
+    aplica(slotsRef.current.map((p, i) => (i === editor && p ? { ...p, adj: { ...(p.adj || ADJ_PADRAO), [k]: v } } : p)))
+  }
+  function zerarAdj() {
+    aplica(slotsRef.current.map((p, i) => (i === editor && p ? { ...p, adj: { ...ADJ_PADRAO } } : p)))
+  }
+  function fecharEditor() {
+    setEditor(null)
+    onEdit(index, slotsRef.current) // commit em full-res
   }
 
   const cells = colagem.layoutObj?.c || []
@@ -182,7 +223,16 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
             data-si={i}
             style={{ left: `${c[0] * 100}%`, top: `${c[1] * 100}%`, width: `${c[2] * 100}%`, height: `${c[3] * 100}%` }}
             onPointerDown={(e) => onCellDown(e, i)}
-          />
+          >
+            {slots[i] && (
+              <button
+                className="cell-edit"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setEditor(i)}
+                title="Editar foto" aria-label="Editar foto"
+              >✎</button>
+            )}
+          </div>
         ))}
         {busy && <div className="spin-over"><div className="spin" /></div>}
       </div>
@@ -205,10 +255,36 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
           <b>Colagem {index + 1}</b>
           {colagem.grupo.length} fotos · {colagem.lay}
         </span>
-        <button className="btn btn-s btn-mini" onClick={() => onView?.(colagem.cv)} title="Visualizar" aria-label="Visualizar">🔍</button>
+        <button className="btn btn-s btn-mini" onClick={() => onView?.(colagem.cv)} title="Visualizar" aria-label="Visualizar">👁</button>
         <button className="btn btn-s btn-mini" onClick={onRelayout} title="Trocar layout" aria-label="Trocar layout">↻</button>
         <button className="btn btn-p btn-mini" onClick={onBaixar} title="Baixar" aria-label="Baixar">⬇</button>
       </div>
+
+      {editor != null && slots[editor] && createPortal(
+        <div className="editor-bk" onPointerDown={(e) => { if (e.target === e.currentTarget) fecharEditor() }}>
+          <div className="editor" role="dialog" aria-modal="true" aria-label="Ajustes da foto">
+            <div className="editor-cab">
+              <b>Ajustes da foto</b>
+              <button className="btn btn-s btn-mini" onClick={zerarAdj} title="Zerar ajustes">⟲ Zerar</button>
+              <button className="btn btn-p btn-mini" onClick={fecharEditor}>✓ OK</button>
+            </div>
+            <div className="editor-linhas">
+              {AJUSTES.map(([k, rotulo, min, max]) => (
+                <label className="editor-linha" key={k}>
+                  <span className="editor-rotulo">{rotulo}</span>
+                  <input
+                    type="range" min={min} max={max} step="1"
+                    value={adjAtual[k]}
+                    onChange={(e) => setAdj(k, +e.target.value)}
+                  />
+                  <span className="editor-val">{adjAtual[k] > 0 ? `+${adjAtual[k]}` : adjAtual[k]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {ghost && createPortal(
         <div className="drag-ghost" style={{ left: ghost.x, top: ghost.y }}>
