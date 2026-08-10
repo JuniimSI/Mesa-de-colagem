@@ -247,6 +247,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
             aria-label="Zoom da foto"
           />
           <button className="btn btn-s btn-mini" onClick={resetSel} title="Restaurar enquadramento" aria-label="Restaurar">⟲</button>
+          <button className="btn btn-s btn-mini" onClick={() => setEditor(sel)} title="Ajustes da foto" aria-label="Ajustes da foto">✎ Ajustes</button>
         </div>
       )}
 

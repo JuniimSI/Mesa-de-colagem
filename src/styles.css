@@ -292,6 +292,7 @@ h1 em{font-style:normal;color:var(--fju);text-shadow:0 0 34px rgba(226,56,56,.6)
   backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.5);
   opacity:0;transition:opacity .15s,background .15s;padding:0;
 }
+.carta:hover .cell-edit{opacity:.75}
 .cell-hit:hover .cell-edit{opacity:1}
 .cell-edit:hover{background:var(--fju)}
 @media (hover:none){.cell-edit{display:none}} /* mobile: segurar a foto */
