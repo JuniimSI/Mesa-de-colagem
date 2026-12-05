@@ -1,5 +1,8 @@
 // Layouts (células: x, y, w, h em fração). cls=1 → clássico (grade), cls=0 → dinâmico.
 export const LAY = {
+  1: [
+    { nome: 'foto única', cls: 1, c: [[0, 0, 1, 1]] },
+  ],
   2: [
     { nome: 'empilhado', cls: 1, c: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] },
     { nome: 'colunas 60/40', cls: 0, c: [[0, 0, 0.6, 1], [0.6, 0, 0.4, 1]] },

@@ -1,6 +1,6 @@
 import Carta from './Carta.jsx'
 
-export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onBaixar }) {
+export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onNova, onRemover, onBaixar }) {
   const skeletons = Math.max(0, pending - colagens.length)
   const vazia = colagens.length === 0 && pending === 0
 
@@ -38,6 +38,7 @@ export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpt
           onRelayout={() => onRelayout(i)}
           onEdit={onEdit}
           onSwap={onSwap}
+          onRemover={() => onRemover(i)}
           onBaixar={() => onBaixar(i)}
         />
       ))}
@@ -47,6 +48,12 @@ export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpt
           <div className="sk sk-acoes" />
         </div>
       ))}
+      {pending === 0 && (
+        <button className="carta-nova" onClick={onNova} aria-label="Adicionar montagem">
+          <span>＋</span>
+          Nova montagem
+        </button>
+      )}
     </section>
   )
 }

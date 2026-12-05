@@ -3,6 +3,7 @@ import Header from './components/Header.jsx'
 import Controls from './components/Controls.jsx'
 import Mesa from './components/Mesa.jsx'
 import Lightbox from './components/Lightbox.jsx'
+import AssinModal from './components/AssinModal.jsx'
 import { carregarFotos, agrupar } from './lib/image.js'
 import { montar, renderColagem } from './lib/render.js'
 import { escolherLayout } from './lib/layouts.js'
@@ -15,6 +16,8 @@ export default function App() {
   const [assinSrc, setAssinSrc] = useState(null)
   const [assinNome, setAssinNome] = useState('nenhuma · ocupará a largura toda')
   const [assinAlpha, setAssinAlpha] = useState(1)
+  const [assinPos, setAssinPos] = useState({ cx: 0.5, by: 1, w: 1 })
+  const [assinModal, setAssinModal] = useState(false)
   const [prop, setProp] = useState('4:5')
   const [estilo, setEstilo] = useState('misto')
   const [melhoria, setMelhoria] = useState(true)
@@ -35,7 +38,7 @@ export default function App() {
   }
   const opts = () => {
     const { W, H } = dims()
-    return { W, H, estilo, melhoria, assinatura, assinAlpha }
+    return { W, H, estilo, melhoria, assinatura, assinAlpha, assinPos }
   }
 
   // adiciona às fotos já carregadas (não substitui)
@@ -102,6 +105,16 @@ export default function App() {
     setStatus(`${grupos.length} colagens montadas a partir de ${fotos.length} fotos.`)
   }
 
+  // refaz a montagem com a quantidade atual de fotos: compacta (sem buracos)
+  // e escolhe um layout para esse total. Montagem vazia fica como está.
+  function refazer(c, o, varia = c.varia) {
+    const fotos = c.slots.filter(Boolean)
+    if (!fotos.length) return c
+    const layoutObj = escolherLayout(fotos.length, varia, o.estilo)
+    const slots = layoutObj.c.map((_, i) => (fotos[i] ? { ...fotos[i] } : null))
+    return { ...c, layoutObj, lay: layoutObj.nome, slots, varia }
+  }
+
   // troca o layout de uma carta (variante seguinte). Mantém as fotos/ajustes
   // de cada slot (por índice) e só remonta a geometria das células.
   async function reLayout(i) {
@@ -109,11 +122,9 @@ export default function App() {
     await pintar()
     const o = opts()
     const c = colagens[i]
-    const varia = c.varia + 1
-    const layoutObj = escolherLayout(c.grupo.length, varia, o.estilo)
-    const slots = c.slots.map((s) => (s ? { ...s } : null))
-    const cv = renderColagem(slots, layoutObj, o)
-    setColagens((p) => p.map((x, k) => (k === i ? { ...x, cv, lay: layoutObj.nome, layoutObj, slots, varia } : x)))
+    const nova = refazer(c, o, c.varia + 1)
+    const cv = renderColagem(nova.slots, nova.layoutObj, o)
+    setColagens((p) => p.map((x, k) => (k === i ? { ...nova, cv } : x)))
     setBusy((p) => {
       const n = new Set(p)
       n.delete(i)
@@ -128,11 +139,8 @@ export default function App() {
     await pintar()
     const o = opts()
     const novas = colagens.map((c) => {
-      const varia = c.varia + 1
-      const layoutObj = escolherLayout(c.grupo.length, varia, o.estilo)
-      const slots = c.slots.map((s) => (s ? { ...s } : null))
-      const cv = renderColagem(slots, layoutObj, o)
-      return { ...c, cv, lay: layoutObj.nome, layoutObj, slots, varia }
+      const nova = refazer(c, o, c.varia + 1)
+      return { ...nova, cv: renderColagem(nova.slots, nova.layoutObj, o) }
     })
     setColagens(novas)
     setBusy(new Set())
@@ -159,15 +167,45 @@ export default function App() {
     setColagens((p) => {
       const next = p.map((x) => ({ ...x, slots: [...x.slots] }))
       const a = next[ci]?.slots[si], b = next[cj]?.slots[sj]
-      if (!a || !b) return p
+      if (!a) return p
       // enquadramento reseta, mas os ajustes de cor viajam junto com a foto
-      next[ci].slots[si] = { foto: b.foto, zoom: 1, ox: 0.5, oy: 0.3, adj: b.adj }
+      next[ci].slots[si] = b ? { foto: b.foto, zoom: 1, ox: 0.5, oy: 0.3, adj: b.adj } : null
       next[cj].slots[sj] = { foto: a.foto, zoom: 1, ox: 0.5, oy: 0.3, adj: a.adj }
+      // a origem ficou sem foto (destino vazio): refaz a montagem com o total atual
+      if (!b) next[ci] = refazer(next[ci], o)
       next[ci].cv = renderColagem(next[ci].slots, next[ci].layoutObj, o)
       if (cj !== ci) next[cj].cv = renderColagem(next[cj].slots, next[cj].layoutObj, o)
       return next
     })
     setBusy((p) => { const n = new Set(p); n.delete(ci); n.delete(cj); return n })
+  }
+
+  // adiciona uma montagem vazia (3 células) no fim; as fotos entram arrastando de outras
+  function novaMontagem() {
+    const o = opts()
+    const layoutObj = escolherLayout(3, 0, o.estilo)
+    const slots = layoutObj.c.map(() => null)
+    const cv = renderColagem(slots, layoutObj, o)
+    setColagens((p) => [...p, { cv, lay: layoutObj.nome, layoutObj, slots, varia: 0, grupo: [] }])
+    setRodape(true)
+  }
+
+  function removerMontagem(i) {
+    setColagens((p) => p.filter((_, k) => k !== i))
+    setBusy(new Set())
+  }
+
+  // aplica posição/tamanho/opacidade da assinatura; re-renderiza as colagens já montadas
+  async function aplicarAssin(pos, alpha) {
+    setAssinModal(false)
+    setAssinPos(pos)
+    setAssinAlpha(alpha)
+    if (!colagens.length) return
+    setBusy(new Set(colagens.map((_, i) => i)))
+    await pintar()
+    const o = { ...opts(), assinPos: pos, assinAlpha: alpha }
+    setColagens((p) => p.map((c) => ({ ...c, cv: renderColagem(c.slots, c.layoutObj, o) })))
+    setBusy(new Set())
   }
 
   function baixarTudo() {
@@ -195,6 +233,7 @@ export default function App() {
             temAssin={!!assinatura}
             assinAlpha={assinAlpha}
             setAssinAlpha={setAssinAlpha}
+            onAssinModal={() => setAssinModal(true)}
             prop={prop}
             setProp={setProp}
             estilo={estilo}
@@ -214,13 +253,15 @@ export default function App() {
             prevW={prevW}
             prevH={prevH}
             busy={busy}
-            previewOpts={{ melhoria, assinatura, assinAlpha }}
+            previewOpts={{ melhoria, assinatura, assinAlpha, assinPos }}
             dropTarget={dropTarget}
             onDropTarget={setDropTarget}
             onView={setPreview}
             onRelayout={reLayout}
             onEdit={onEdit}
             onSwap={onSwap}
+            onNova={novaMontagem}
+            onRemover={removerMontagem}
             onBaixar={(i) => baixar(colagens[i].cv, `colagem_${i + 1}.jpg`)}
           />
         </div>
@@ -240,12 +281,25 @@ export default function App() {
             <span className="resumo">
               <b>{colagens.length}</b> colagens · <b>{fotos.length}</b> fotos
             </span>
+            {assinatura && <button className="btn btn-s btn-mini" onClick={() => setAssinModal(true)}>✍ Assinatura</button>}
+            <button className="btn btn-s btn-mini" onClick={novaMontagem}>＋ Montagem</button>
             <button className="btn btn-s btn-mini" onClick={reembaralhar}>↻ Reembaralhar</button>
             <button className="btn btn-p btn-mini" onClick={baixarTudo}>⬇ Baixar todas</button>
           </div>
         </div>
       )}
 
+      {assinModal && assinatura && (
+        <AssinModal
+          assinatura={assinatura}
+          pos={assinPos}
+          alpha={assinAlpha}
+          prop={prop}
+          molde={colagens[0] || null}
+          onApply={aplicarAssin}
+          onClose={() => setAssinModal(false)}
+        />
+      )}
       <Lightbox src={preview} onClose={() => setPreview(null)} />
     </>
   )

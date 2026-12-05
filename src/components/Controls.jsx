@@ -14,7 +14,7 @@ const ESTILOS = [
 ]
 
 export default function Controls({
-  fotos, onFiles, onRemove, onClear, onAssin, onView, analisando, assinNome, assinSrc, temAssin, assinAlpha, setAssinAlpha,
+  fotos, onFiles, onRemove, onClear, onAssin, onView, analisando, assinNome, assinSrc, temAssin, assinAlpha, setAssinAlpha, onAssinModal,
   prop, setProp, estilo, setEstilo, melhoria, setMelhoria,
   podeGerar, gerando, onGerar, status,
 }) {
@@ -137,6 +137,11 @@ export default function Controls({
           <div className="assin-prev">
             <img src={assinSrc} alt="Prévia da assinatura" style={{ opacity: assinAlpha }} />
           </div>
+        )}
+        {temAssin && (
+          <button className="btn btn-s btn-bloco" style={{ marginTop: 10 }} onClick={onAssinModal}>
+            ✍ Posicionar e dimensionar
+          </button>
         )}
         {temAssin && (
           <div className="range-row">

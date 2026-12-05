@@ -17,7 +17,7 @@ const AJUSTES = [
   ['tex', 'Textura', 0, 100],
 ]
 
-export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onBaixar }) {
+export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onRemover, onBaixar }) {
   const ref = useRef(null)
   const ghostRef = useRef(null)
   const edPrevRef = useRef(null)                // canvas de preview dentro do editor
@@ -240,6 +240,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
             key={i}
             className={'cell-hit'
               + (sel === i ? ' sel' : '')
+              + (slots[i] ? '' : ' vazio')
               + (ghost && ghost.si === i ? ' lifting' : '')
               + (dropTarget && dropTarget.ci === index && dropTarget.si === i ? ' drop' : '')}
             data-ci={index}
@@ -277,8 +278,11 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
       <div className="carta-rodape">
         <span className="carta-nome">
           <b>Colagem {index + 1}</b>
-          {colagem.grupo.length} fotos · {colagem.lay}
+          {slots.filter(Boolean).length} fotos · {colagem.lay}
         </span>
+        {!slots.some(Boolean) && (
+          <button className="btn btn-s btn-mini" onClick={onRemover} title="Remover montagem" aria-label="Remover montagem">✕</button>
+        )}
         <button className="btn btn-s btn-mini" onClick={() => onView?.(colagem.cv)} title="Visualizar" aria-label="Visualizar">👁</button>
         <button className="btn btn-s btn-mini" onClick={onRelayout} title="Trocar layout" aria-label="Trocar layout">↻</button>
         <button className="btn btn-p btn-mini" onClick={onBaixar} title="Baixar" aria-label="Baixar">⬇</button>
@@ -287,6 +291,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
       {editor != null && slots[editor] && createPortal(
         <div className="editor-bk" onPointerDown={(e) => { if (e.target === e.currentTarget) fecharEditor() }}>
           <div className="editor" role="dialog" aria-modal="true" aria-label="Ajustes da foto">
+            <button className="editor-x" onClick={fecharEditor} aria-label="Fechar" title="Fechar">✕</button>
             <div className="editor-foto">
               <canvas ref={edPrevRef} className="editor-prev" width={edW} height={edH} />
             </div>

@@ -119,11 +119,13 @@ export function montarSlots(grupo, layoutObj) {
 }
 
 // Renderiza um canvas (W×H) a partir de slots + layout. rapido pula vibrância/grão.
-export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, assinAlpha = 1, rapido = false }) {
+export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, assinAlpha = 1, assinPos, rapido = false }) {
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
   const ctx = cv.getContext('2d', { willReadFrequently: true })
+  ctx.fillStyle = '#16161a' // fundo visível nas células vazias
+  ctx.fillRect(0, 0, W, H)
   layoutObj.c.forEach((c, i) => {
     const s = slots[i]
     if (s && s.foto) desenharCelula(ctx, s, c[0] * W, c[1] * H, c[2] * W, c[3] * H, melhoria, rapido)
@@ -137,11 +139,13 @@ export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, as
     ctx.globalCompositeOperation = 'source-over'
   }
   if (assinatura && assinAlpha > 0) {
-    const aw = W, ah = aw * assinatura.naturalHeight / assinatura.naturalWidth
+    // assinPos: cx = centro (fração de W), by = borda inferior (fração de H), w = largura (fração de W)
+    const { cx = 0.5, by = 1, w = 1 } = assinPos || {}
+    const aw = W * w, ah = aw * assinatura.naturalHeight / assinatura.naturalWidth
     ctx.globalAlpha = assinAlpha
     ctx.shadowColor = 'rgba(0,0,0,.45)'
     ctx.shadowBlur = 18
-    ctx.drawImage(assinatura, 0, H - ah, aw, ah)
+    ctx.drawImage(assinatura, cx * W - aw / 2, by * H - ah, aw, ah)
     ctx.shadowBlur = 0
     ctx.globalAlpha = 1
   }
