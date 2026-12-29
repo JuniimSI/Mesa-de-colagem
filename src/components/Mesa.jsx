@@ -1,10 +1,10 @@
 import Carta from './Carta.jsx'
+import { Thumb } from './Thumbs.jsx'
 
-export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onNova, onRemover, onBaixar }) {
-  const skeletons = Math.max(0, pending - colagens.length)
-  const vazia = colagens.length === 0 && pending === 0
+export default function Mesa({ colagens, livres, pronto, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onEscolher, onDistribuir, onNova, onRemover, onBaixar }) {
+  if (!pronto) return null
 
-  if (vazia) {
+  if (!colagens.length) {
     return (
       <div className="mesa-vazia">
         <div className="v-ico">
@@ -22,10 +22,23 @@ export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpt
   }
 
   return (
+    <>
+    {livres.length > 0 && (
+      <div className="livres">
+        <div className="livres-info">
+          <b>{livres.length === 1 ? '1 foto fora das montagens' : `${livres.length} fotos fora das montagens`}</b>
+          <span>Toque em ＋ Foto numa montagem para escolher onde ela entra, ou:</span>
+        </div>
+        <div className="tiras">
+          {livres.map((f) => <div className="thumb-wrap" key={f.id}><Thumb foto={f} /></div>)}
+        </div>
+        <button className="btn btn-p btn-mini" onClick={onDistribuir}>Colocar nas montagens</button>
+      </div>
+    )}
     <section id="mesa">
       {colagens.map((c, i) => (
         <Carta
-          key={i}
+          key={c.id}
           index={i}
           colagem={c}
           prevW={prevW}
@@ -34,7 +47,8 @@ export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpt
           previewOpts={previewOpts}
           dropTarget={dropTarget}
           onDropTarget={onDropTarget}
-          onView={onView}
+          onView={() => onView(i)}
+          onEscolher={(si) => onEscolher(i, si)}
           onRelayout={() => onRelayout(i)}
           onEdit={onEdit}
           onSwap={onSwap}
@@ -42,18 +56,11 @@ export default function Mesa({ colagens, pending, prevW, prevH, busy, previewOpt
           onBaixar={() => onBaixar(i)}
         />
       ))}
-      {Array.from({ length: skeletons }).map((_, k) => (
-        <div className="carta" key={'sk' + k}>
-          <div className="sk" style={{ height: prevH }} />
-          <div className="sk sk-acoes" />
-        </div>
-      ))}
-      {pending === 0 && (
-        <button className="carta-nova" onClick={onNova} aria-label="Adicionar montagem">
-          <span>＋</span>
-          Nova montagem
-        </button>
-      )}
+      <button className="carta-nova" onClick={onNova} aria-label="Adicionar montagem">
+        <span>＋</span>
+        Nova montagem
+      </button>
     </section>
+    </>
   )
 }

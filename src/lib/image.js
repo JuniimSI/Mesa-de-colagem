@@ -1,4 +1,26 @@
 // Decodificação, análise e agrupamento das fotos.
+import { salvarFoto, lerFotos, lerOriginal } from './db.js'
+
+const MAX_ORIGINAL = 2600 // lado maior da imagem guardada (usada ao baixar)
+const MAX_MINI = 1000     // lado maior da cópia mantida em memória (usada na tela)
+
+export const novoId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
+// desenha a imagem num canvas com no máximo `max` px no lado maior
+function reduzir(img, max) {
+  const w = img.width, h = img.height
+  const e = Math.min(1, max / Math.max(w, h))
+  const cv = document.createElement('canvas')
+  cv.width = Math.max(1, Math.round(w * e))
+  cv.height = Math.max(1, Math.round(h * e))
+  const ctx = cv.getContext('2d')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, cv.width, cv.height)
+  return cv
+}
+
+const paraBlob = (cv, tipo, q) =>
+  new Promise((ok, erro) => cv.toBlob((b) => (b ? ok(b) : erro(new Error('toBlob'))), tipo, q))
 
 // Análise por código: luminância média, cor dominante, orientação
 export function analisar(img) {
@@ -43,27 +65,56 @@ function viaImg(f) {
   })
 }
 
-// decodifica 1 foto; nunca trava nem lança — devolve a foto ou null se falhar.
-async function processar(f) {
+async function decodificar(blob) {
   try {
-    let bmp = await comLimite(createImageBitmap(f), 30000)
-    const max = Math.max(bmp.width, bmp.height)
-    if (max > 2600) {
-      const e = 2600 / max
-      const r = await createImageBitmap(bmp, {
-        resizeWidth: Math.round(bmp.width * e),
-        resizeHeight: Math.round(bmp.height * e),
-        resizeQuality: 'high',
-      })
-      bmp.close()
-      bmp = r
-    }
-    return { bmp, w: bmp.width, h: bmp.height, ...analisar(bmp) }
+    return await comLimite(createImageBitmap(blob), 30000)
   } catch {
-    const img = await viaImg(f)
-    if (!img) return null
-    return { bmp: img, w: img.naturalWidth, h: img.naturalHeight, ...analisar(img) }
+    return viaImg(blob)
   }
+}
+
+// decodifica 1 foto e grava no aparelho; nunca trava nem lança — null se falhar.
+async function processar(f, ordem) {
+  try {
+    const img = await decodificar(f)
+    if (!img) return null
+    const grande = Math.max(img.width, img.height) > MAX_ORIGINAL
+    const cv = grande ? reduzir(img, MAX_ORIGINAL) : null
+    const w = cv?.width || img.width, h = cv?.height || img.height
+    const mini = reduzir(cv || img, MAX_MINI)
+    img.close?.()
+    // PNG/WEBP podem ter transparência: só foto JPEG/HEIC vira JPEG
+    const tipo = /png|webp/.test(f.type) ? 'image/webp' : 'image/jpeg'
+    // cópia dos bytes: o arquivo escolhido pode deixar de existir depois
+    const original = cv ? await paraBlob(cv, tipo, 0.92) : new Blob([await f.arrayBuffer()], { type: f.type })
+    const miniBlob = await paraBlob(mini, tipo, 0.85)
+    const foto = { id: novoId(), ordem, w, h, ...analisar(mini) }
+    let blob = null
+    try {
+      await salvarFoto({ ...foto, mini: miniBlob }, original)
+    } catch {
+      blob = original // sem espaço: segue só na memória
+    }
+    return { ...foto, blob, bmp: await createImageBitmap(mini).catch(() => mini) }
+  } catch {
+    return null
+  }
+}
+
+// traz de volta as fotos gravadas (só as miniaturas: rápido e leve)
+export async function restaurarFotos() {
+  const regs = (await lerFotos()).sort((a, b) => a.ordem - b.ordem)
+  const fotos = await Promise.all(regs.map(async ({ mini, ...foto }) => {
+    const bmp = await decodificar(mini)
+    return bmp && { ...foto, bmp }
+  }))
+  return fotos.filter(Boolean)
+}
+
+// imagem grande da foto, para baixar/visualizar. Quem chama fecha com close().
+export async function abrirOriginal(foto) {
+  const blob = foto.blob || (await lerOriginal(foto.id).catch(() => null))
+  return (blob && (await decodificar(blob))) || foto.bmp
 }
 
 // Decodifica em paralelo, reduzindo p/ no máx. 2600px.
@@ -75,19 +126,20 @@ export async function carregarFotos(files, onProgress) {
   const fotos = []
   let prontas = 0
   onProgress?.(0, lista.length)
-  const fila = [...lista]
+  const base = Date.now()
+  const fila = lista.map((f, i) => [f, base + i / 1000])
   const nucleos = navigator.hardwareConcurrency || 4
   const mem = navigator.deviceMemory || 4
   const N = Math.max(1, Math.min(nucleos, mem >= 8 ? 4 : 2))
   async function operario() {
     while (fila.length) {
-      const foto = await processar(fila.shift())
+      const foto = await processar(...fila.shift())
       if (foto) fotos.push(foto) // foto que falhou é pulada, não trava a fila
       onProgress?.(++prontas, lista.length)
     }
   }
   await Promise.all(Array.from({ length: N }, operario))
-  return fotos
+  return fotos.sort((a, b) => a.ordem - b.ordem)
 }
 
 // Agrupamento guloso por semelhança visual (2 a 4 fotos por colagem)

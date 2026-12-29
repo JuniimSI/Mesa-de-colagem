@@ -1,5 +1,6 @@
 // Renderização das colagens no canvas (corte, zoom/pan, vibrância, grão, assinatura).
 import { escolherLayout } from './layouts.js'
+import { abrirOriginal, novoId } from './image.js'
 
 // Calcula o retângulo-fonte (na foto original) para preencher uma célula.
 // zoom>=1 fecha o enquadramento; ox/oy em [0,1] posicionam a janela na folga.
@@ -15,11 +16,18 @@ export function fonteRecorte(foto, alvo, zoom = 1, ox = 0.5, oy = 0.3) {
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
+// Desenha um recorte dado em pixels da foto original usando uma cópia de outro tamanho.
+export function desenharFoto(ctx, img, foto, sx, sy, sw, sh, dx, dy, dw, dh) {
+  const kx = img.width / foto.w, ky = img.height / foto.h
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, sx * kx, sy * ky, sw * kx, sh * ky, dx, dy, dw, dh)
+}
+
 // Ajustes por foto (todos em -100..100; textura 0..100). Ausente = sem ajuste.
 export const ADJ_PADRAO = { exp: 0, bri: 0, con: 0, real: 0, som: 0, sat: 0, vib: 0, tex: 0 }
 
 // desenha uma célula a partir do slot { foto, zoom, ox, oy, adj }
-function desenharCelula(ctx, slot, cx, cy, cw, ch, melhoria, rapido) {
+function desenharCelula(ctx, slot, cx, cy, cw, ch, melhoria, rapido, img = slot.foto.bmp) {
   const foto = slot.foto
   const adj = slot.adj || ADJ_PADRAO
   const { sx, sy, sw, sh } = fonteRecorte(foto, cw / ch, slot.zoom, slot.ox, slot.oy)
@@ -34,7 +42,7 @@ function desenharCelula(ctx, slot, cx, cy, cw, ch, melhoria, rapido) {
   if (adj.con) f.push(`contrast(${(1 + adj.con / 100).toFixed(3)})`)
   if (adj.sat) f.push(`saturate(${(1 + adj.sat / 100).toFixed(3)})`)
   ctx.filter = f.length ? f.join(' ') : 'none'
-  ctx.drawImage(foto.bmp, sx, sy, sw, sh, cx, cy, cw, ch)
+  desenharFoto(ctx, img, foto, sx, sy, sw, sh, cx, cy, cw, ch)
   ctx.filter = 'none'
   if (!rapido) {
     const vibBase = melhoria ? 0.4 : 0
@@ -119,7 +127,7 @@ export function montarSlots(grupo, layoutObj) {
 }
 
 // Renderiza um canvas (W×H) a partir de slots + layout. rapido pula vibrância/grão.
-export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, assinAlpha = 1, assinPos, rapido = false }) {
+export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, assinAlpha = 1, assinPos, rapido = false, imagens }) {
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
@@ -128,7 +136,7 @@ export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, as
   ctx.fillRect(0, 0, W, H)
   layoutObj.c.forEach((c, i) => {
     const s = slots[i]
-    if (s && s.foto) desenharCelula(ctx, s, c[0] * W, c[1] * H, c[2] * W, c[3] * H, melhoria, rapido)
+    if (s && s.foto) desenharCelula(ctx, s, c[0] * W, c[1] * H, c[2] * W, c[3] * H, melhoria, rapido, imagens?.[i] || s.foto.bmp)
   })
   if (melhoria && !rapido) {
     if (!grao) grao = fazerGrao()
@@ -152,10 +160,19 @@ export function renderColagem(slots, layoutObj, { W, H, melhoria, assinatura, as
   return cv
 }
 
-// Monta uma colagem do zero. Devolve { cv, lay, layoutObj, slots, varia }.
-export function montar(grupo, idxLayout, opts) {
-  const layoutObj = escolherLayout(grupo.length, idxLayout, opts.estilo)
+// Colagem em tamanho final: abre as imagens grandes só durante o desenho.
+export async function renderFinal(colagem, opts) {
+  const imagens = await Promise.all(colagem.slots.map((s) => (s ? abrirOriginal(s.foto) : null)))
+  try {
+    return renderColagem(colagem.slots, colagem.layoutObj, { ...opts, imagens })
+  } finally {
+    imagens.forEach((im, i) => { if (im && im !== colagem.slots[i].foto.bmp) im.close?.() })
+  }
+}
+
+// Monta uma colagem do zero (a tela desenha a prévia a partir dos slots).
+export function montar(grupo, idxLayout, estilo) {
+  const layoutObj = escolherLayout(grupo.length, idxLayout, estilo)
   const slots = montarSlots(grupo, layoutObj)
-  const cv = renderColagem(slots, layoutObj, opts)
-  return { cv, lay: layoutObj.nome, layoutObj, slots, varia: idxLayout }
+  return { id: novoId(), lay: layoutObj.nome, layoutObj, slots, varia: idxLayout }
 }

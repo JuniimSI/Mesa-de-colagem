@@ -388,8 +388,16 @@ h1 em{font-style:normal;color:var(--fju);text-shadow:0 0 34px rgba(226,56,56,.6)
 }
 
 /* ---------- responsivo ---------- */
-@media (min-width:560px){
+@media (min-width:760px){
   .barra-inner .resumo{display:block}
+}
+@media (max-width:759px){
+  /* celular: ações secundárias em cima, "Baixar todas" inteira embaixo */
+  .barra-acao{padding-left:12px;padding-right:12px}
+  .barra-inner{flex-wrap:wrap;gap:8px;width:100%;max-width:460px;padding:10px;border-radius:var(--r-lg)}
+  .barra-inner .btn{flex:1 1 auto;padding:10px 6px;font-size:12px;gap:5px;white-space:nowrap}
+  .barra-inner .baixar-todas{flex-basis:100%;padding:13px;font-size:14px}
+  .layout{padding-bottom:180px}
 }
 @media (max-width:959px){
   /* no mobile o botão fixo substitui o do painel — evita duplicata */
@@ -443,3 +451,41 @@ h1 em{font-style:normal;color:var(--fju);text-shadow:0 0 34px rgba(226,56,56,.6)
 }
 .cur-move{cursor:var(--cur-grab)}
 .cur-move:active{cursor:var(--cur-grabbing)}
+/* célula vazia não arrasta nada: deixa a página rolar e abre o seletor no toque */
+.cell-hit.vazio{touch-action:pan-y;cursor:pointer}
+
+/* ---------- fotos novas fora das montagens ---------- */
+.livres{
+  background:var(--surface);border:1px solid rgba(255,120,110,.4);border-radius:var(--r-md);
+  padding:14px;margin-bottom:var(--gap);
+}
+.livres-info b{display:block;font-family:var(--disp);font-size:14px}
+.livres-info span{font-size:12.5px;color:var(--cinza)}
+.livres .btn{width:100%;margin-top:8px}
+
+/* rodapé da carta com mais botões: o nome ocupa a linha de cima */
+.carta-rodape{flex-wrap:wrap}
+.carta-nome{flex:1 0 100%}
+.carta-rodape .btn{flex:1 1 auto;padding:9px 10px;white-space:nowrap}
+.zoombar{flex-wrap:wrap}
+
+/* ---------- seletor de foto ---------- */
+.seletor-bk{
+  position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(5,5,7,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:lbx-in .16s ease;
+}
+.seletor{
+  width:min(560px,100%);max-height:82vh;max-height:82dvh;display:flex;flex-direction:column;
+  background:#121217;border:1px solid var(--linha-forte);border-radius:var(--r-lg) var(--r-lg) 0 0;
+  padding:16px 16px calc(16px + var(--safe-b));
+}
+.seletor-lista{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.seletor .rotulo{margin:16px 0 8px}
+.seletor-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
+.seletor-grade button{appearance:none;border:none;background:none;padding:0;cursor:pointer;border-radius:9px}
+.seletor-grade button:focus-visible{outline:2px solid var(--fju)}
+.seletor-grade .thumb{width:100%;height:auto;aspect-ratio:1}
+@media (min-width:960px){
+  .seletor-bk{align-items:center}
+  .seletor{border-radius:var(--r-lg)}
+}

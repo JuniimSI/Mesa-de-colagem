@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { renderColagem, renderFotoAjustada, fonteRecorte, ADJ_PADRAO } from '../lib/render.js'
+import { renderColagem, renderFotoAjustada, desenharFoto, fonteRecorte, ADJ_PADRAO } from '../lib/render.js'
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const PADRAO = { zoom: 1, ox: 0.5, oy: 0.3 }
@@ -17,7 +17,7 @@ const AJUSTES = [
   ['tex', 'Textura', 0, 100],
 ]
 
-export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onRemover, onBaixar }) {
+export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts, dropTarget, onDropTarget, onView, onRelayout, onEdit, onSwap, onEscolher, onRemover, onBaixar }) {
   const ref = useRef(null)
   const ghostRef = useRef(null)
   const edPrevRef = useRef(null)                // canvas de preview dentro do editor
@@ -61,7 +61,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
     const { sx, sy, sw, sh } = fonteRecorte(ghost.foto, cv.width / cv.height, 1.25, 0.5, 0.4)
     const ctx = cv.getContext('2d')
     ctx.clearRect(0, 0, cv.width, cv.height)
-    ctx.drawImage(ghost.foto.bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height)
+    desenharFoto(ctx, ghost.foto.bmp, ghost.foto, sx, sy, sw, sh, 0, 0, cv.width, cv.height)
   }, [ghost?.foto])
 
   // limpa listeners/raf se o card desmontar no meio de um arrasto
@@ -247,6 +247,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
             data-si={i}
             style={{ left: `${c[0] * 100}%`, top: `${c[1] * 100}%`, width: `${c[2] * 100}%`, height: `${c[3] * 100}%` }}
             onPointerDown={(e) => onCellDown(e, i)}
+            onClick={slots[i] ? undefined : () => onEscolher(i)}
           >
             {slots[i] && (
               <button
@@ -272,6 +273,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
           />
           <button className="btn btn-s btn-mini" onClick={resetSel} title="Restaurar enquadramento" aria-label="Restaurar">⟲</button>
           <button className="btn btn-s btn-mini" onClick={() => setEditor(sel)} title="Ajustes da foto" aria-label="Ajustes da foto">✎ Ajustes</button>
+          <button className="btn btn-s btn-mini" onClick={() => onEscolher(sel)} title="Trocar por outra foto">⇄ Trocar</button>
         </div>
       )}
 
@@ -283,7 +285,10 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
         {!slots.some(Boolean) && (
           <button className="btn btn-s btn-mini" onClick={onRemover} title="Remover montagem" aria-label="Remover montagem">✕</button>
         )}
-        <button className="btn btn-s btn-mini" onClick={() => onView?.(colagem.cv)} title="Visualizar" aria-label="Visualizar">👁</button>
+        {slots.filter(Boolean).length < 4 && (
+          <button className="btn btn-s btn-mini" onClick={() => onEscolher(null)} title="Adicionar foto a esta montagem">＋ Foto</button>
+        )}
+        <button className="btn btn-s btn-mini" onClick={onView} title="Visualizar" aria-label="Visualizar">👁</button>
         <button className="btn btn-s btn-mini" onClick={onRelayout} title="Trocar layout" aria-label="Trocar layout">↻</button>
         <button className="btn btn-p btn-mini" onClick={onBaixar} title="Baixar" aria-label="Baixar">⬇</button>
       </div>
@@ -309,6 +314,7 @@ export default function Carta({ index, colagem, prevW, prevH, busy, previewOpts,
                       type="range" min={min} max={max} step="1"
                       value={adjAtual[k]}
                       onChange={(e) => setAdj(k, +e.target.value)}
+                      onPointerUp={() => onEdit(index, slotsRef.current)}
                     />
                     <span className="editor-val">{adjAtual[k] > 0 ? `+${adjAtual[k]}` : adjAtual[k]}</span>
                   </label>

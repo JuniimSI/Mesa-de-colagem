@@ -16,7 +16,7 @@ const ESTILOS = [
 export default function Controls({
   fotos, onFiles, onRemove, onClear, onAssin, onView, analisando, assinNome, assinSrc, temAssin, assinAlpha, setAssinAlpha, onAssinModal,
   prop, setProp, estilo, setEstilo, melhoria, setMelhoria,
-  podeGerar, gerando, onGerar, status,
+  podeGerar, temColagens, onGerar, status, pronto,
 }) {
   const inpRef = useRef(null)
   const assinRef = useRef(null)
@@ -38,7 +38,7 @@ export default function Controls({
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') inpRef.current.click() }}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
         onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files) }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); if (pronto) onFiles(e.dataTransfer.files) }}
       >
         <div className="drop-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -59,7 +59,8 @@ export default function Controls({
         )}
         <input
           ref={inpRef} type="file" accept="image/*" multiple hidden
-          onChange={(e) => onFiles(e.target.files)}
+          disabled={!pronto}
+          onChange={(e) => { const fs = [...e.target.files]; e.target.value = ''; onFiles(fs) }}
         />
       </div>
 
@@ -128,6 +129,7 @@ export default function Controls({
         </button>
         <input
           ref={assinRef} type="file" accept="image/png" hidden
+          disabled={!pronto}
           onChange={(e) => onAssin(e.target.files[0])}
         />
         <span style={{ display: 'block', fontSize: 12.5, color: 'var(--cinza-2)', marginTop: 8 }}>
@@ -156,8 +158,8 @@ export default function Controls({
         )}
       </div>
 
-      <button id="gerar" className="btn btn-p btn-bloco" disabled={!podeGerar || gerando} onClick={onGerar}>
-        {gerando ? (<><span className="btn-spin" /> Montando…</>) : 'Montar colagens'}
+      <button id="gerar" className="btn btn-p btn-bloco" disabled={!podeGerar} onClick={onGerar}>
+        {temColagens ? 'Refazer tudo do zero' : 'Montar colagens'}
       </button>
       <p className="contagem">{status}</p>
     </section>
